@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Initial states and critic values</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --page: #f9f9f7;
+  --surface-1: #fcfcfb;
+  --text-primary: #0b0b0b;
+  --text-secondary: #52514e;
+  --muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --border: rgba(11,11,11,0.10);
+  --wash: rgba(11,11,11,0.04);
+  --series-1: #2a78d6;   /* success */
+  --series-2: #eb6834;   /* failure */
+  --fov: rgba(42,120,214,0.10);
+  --line-all: #52514e;
+  --series-3: #1baf7a;   /* cube in view */
+  --series-7: #6250d6;   /* cube out of view */
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --page: #0d0d0d;
+    --surface-1: #1a1a19;
+    --text-primary: #f0efec;
+    --text-secondary: #c3c2b7;
+    --muted: #898781;
+    --grid: #2c2c2a;
+    --axis: #383835;
+    --border: rgba(255,255,255,0.10);
+    --wash: rgba(255,255,255,0.05);
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    --fov: rgba(57,135,229,0.16);
+    --line-all: #c3c2b7;
+    --series-3: #199e70;
+    --series-7: #9085e9;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root {
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--page); color: var(--text-primary);
+  min-height: 100vh; padding: 28px clamp(16px, 3vw, 40px) 60px;
+}
+h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
+h2 { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
+p { margin: 0; }
+.sub { color: var(--text-secondary); max-width: 900px; }
+.num { font-variant-numeric: tabular-nums; }
+
+.filters {
+  display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: end;
+  margin: 20px 0 16px; padding: 12px 14px;
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px;
+}
+.filters label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text-secondary); }
+.filters select, .filters input {
+  font: inherit; font-size: 13px; color: var(--text-primary); background: var(--page);
+  border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; min-width: 120px;
+}
+.filters input[type=number] { width: 110px; min-width: 0; }
+.filters .count { margin-left: auto; color: var(--text-secondary); font-size: 13px; align-self: center; }
+
+.legend { display: flex; gap: 18px; align-items: center; color: var(--text-secondary); font-size: 13px; margin-bottom: 10px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.key { width: 10px; height: 10px; display: inline-block; }
+.key.ok { background: var(--series-1); border-radius: 50%; }
+.key.fail { background: var(--series-2); }
+
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; cursor: crosshair; }
+.chart .note { color: var(--text-secondary); font-size: 12px; margin-bottom: 8px; }
+.grid-line { stroke: var(--grid); stroke-width: 1; }
+.axis-line { stroke: var(--axis); stroke-width: 1; }
+.tick { fill: var(--muted); font-size: 11px; }
+.axis-title { fill: var(--text-secondary); font-size: 12px; }
+.ref-line { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.ref-label { fill: var(--muted); font-size: 11px; }
+.pt-ok { fill: var(--series-1); }
+.pt-fail { fill: var(--series-2); }
+.pts > * { stroke: var(--surface-1); stroke-width: 1.5; fill-opacity: 0.8; }
+.sel-ring { fill: none; stroke: var(--text-primary); stroke-width: 2; }
+.hover-ring { fill: none; stroke: var(--text-primary); stroke-width: 1.5; opacity: 0.6; }
+
+.tooltip {
+  position: fixed; pointer-events: none; z-index: 10; display: none;
+  background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+  min-width: 170px;
+}
+.tooltip .row { display: flex; justify-content: space-between; gap: 14px; }
+.tooltip .row span:first-child { color: var(--text-secondary); }
+
+.auroc { margin-top: 16px; }
+.auroc .note { color: var(--text-secondary); font-size: 12px; margin-bottom: 8px; max-width: 900px; }
+.auroc .stat .value { font-size: 22px; }
+.auroc .stat .n { font-size: 12px; color: var(--text-secondary); }
+.auroc-body { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 1000px) { .auroc-body { grid-template-columns: 1fr; } }
+.auroc-tiles { display: grid; gap: 8px; }
+.auroc .stat { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; vertical-align: middle; margin-right: 6px; }
+.chance { fill: var(--muted); font-size: 11px; }
+.end-label { font-size: 12px; fill: var(--text-primary); }
+.crosshair { stroke: var(--muted); stroke-width: 1; }
+.outcome { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; }
+
+/* Detail panel */
+#detail { margin-top: 16px; display: none; }
+#detail.open { display: block; }
+.detail-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; margin-bottom: 12px; }
+.detail-head button {
+  font: inherit; font-size: 13px; background: var(--page); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer;
+}
+.detail-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; }
+@media (max-width: 1000px) { .detail-body { grid-template-columns: 1fr; } }
+.frames { display: flex; gap: 8px; flex-wrap: wrap; }
+.frame-wrap { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); }
+.frame {
+  background-repeat: no-repeat; image-rendering: pixelated; border-radius: 4px;
+  border: 1px solid var(--border);
+}
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 14px 0; }
+.stat { background: var(--page); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+.stat .label { font-size: 12px; color: var(--text-secondary); }
+.stat .value { font-size: 18px; font-weight: 600; }
+.tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+th, td { text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--grid); }
+th { color: var(--text-secondary); font-weight: 600; }
+td.r, th.r { text-align: right; }
+.map svg { width: 100%; height: auto; display: block; }
+.map-robot { fill: var(--text-primary); }
+.map-cube-ok { fill: var(--series-1); }
+.map-cube-fail { fill: var(--series-2); }
+
+/* Episode grid */
+.grid-head { display: flex; justify-content: space-between; align-items: center; margin: 26px 0 10px; flex-wrap: wrap; gap: 10px; }
+.pager { display: flex; gap: 8px; align-items: center; color: var(--text-secondary); font-size: 13px; }
+.pager button {
+  font: inherit; font-size: 13px; background: var(--surface-1); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer;
+}
+.pager button:disabled { opacity: 0.4; cursor: default; }
+.episodes { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.ep {
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 10px;
+  cursor: pointer; text-align: left; font: inherit; color: inherit;
+}
+.ep:hover { background: linear-gradient(var(--wash), var(--wash)), var(--surface-1); }
+.ep.selected { outline: 2px solid var(--text-primary); outline-offset: -1px; }
+.ep .frame { width: 100%; aspect-ratio: 4 / 3; }
+.ep .meta { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.ep .vals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 6px; font-size: 12px; }
+.ep .vals div { display: flex; flex-direction: column; }
+.ep .vals span:first-child { color: var(--text-secondary); }
+.ep .vals span:last-child { font-weight: 600; font-size: 14px; }
+.ep .where { color: var(--text-secondary); font-size: 12px; margin-top: 4px; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <h1>Initial states and critic values</h1>
+  <p class="sub" id="summary"></p>
+
+  <div class="filters" role="group" aria-label="Filters">
+    <label>Run<select id="f-run"><option value="">All runs</option></select></label>
+    <label>Outcome<select id="f-outcome">
+      <option value="">All</option><option value="ok">Success</option><option value="fail">Failure</option>
+    </select></label>
+    <label>Cube at start<select id="f-view">
+      <option value="">Anywhere</option><option value="in">In camera view</option><option value="out">Out of view</option>
+    </select></label>
+    <label>Timestep from<input id="f-t0" type="number" step="10000" min="0" placeholder="0"></label>
+    <label>Timestep to<input id="f-t1" type="number" step="10000" min="0" placeholder="end"></label>
+    <label>Sort episodes by<select id="f-sort">
+      <option value="err-desc">Largest error |V − G|</option>
+      <option value="bias-desc">Most over-optimistic (V − G)</option>
+      <option value="bias-asc">Most pessimistic (V − G)</option>
+      <option value="V-desc">Highest V(s₀)</option>
+      <option value="V-asc">Lowest V(s₀)</option>
+      <option value="t-desc">Latest in training</option>
+      <option value="t-asc">Earliest in training</option>
+      <option value="dist-desc">Cube farthest</option>
+    </select></label>
+    <span class="count num" id="count"></span>
+  </div>
+
+  <div class="legend" aria-hidden="true">
+    <span><i class="key ok"></i>Success (circle)</span>
+    <span><i class="key fail"></i>Failure (square)</span>
+    <span>Click a point or an episode to inspect it</span>
+  </div>
+
+  <div class="charts">
+    <div class="card chart">
+      <h2>Critic prediction vs actual return</h2>
+      <p class="note">Each point is one episode. On the dashed line the critic predicted exactly what happened; above it, the critic was over-optimistic.</p>
+      <svg id="c-scatter" role="img" aria-label="Scatter of critic value against actual discounted return"></svg>
+    </div>
+    <div class="card chart">
+      <h2>Prediction error over training</h2>
+      <p class="note">V(s₀) − G by the timestep the episode started. Dashed line = no error; above it = over-optimistic.</p>
+      <svg id="c-time" role="img" aria-label="Scatter of critic error against training timestep"></svg>
+    </div>
+  </div>
+
+  <section class="card auroc">
+    <h2>Can the critic tell failures from successes? (AUROC of V(s₀))</h2>
+    <p class="note">AUROC = the chance that a random success got a higher V(s₀) than a random failure.
+      0.5 = no better than a coin flip, 1.0 = every success ranked above every failure. Uses the run and timestep filters;
+      ignores the outcome and cube filters, since it needs both outcomes and splits by cube visibility itself.</p>
+    <div class="auroc-body">
+      <div class="auroc-tiles" id="auroc-tiles"></div>
+      <div>
+        <h2 style="font-size:13px">AUROC over training</h2>
+        <p class="note" id="auroc-note"></p>
+        <svg id="c-auroc" role="img" aria-label="Line chart of AUROC over training timesteps" style="width:100%;height:auto;display:block;overflow:visible"></svg>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" id="detail" aria-live="polite"></section>
+
+  <div class="grid-head">
+    <h2 id="grid-title">Episodes</h2>
+    <div class="pager">
+      <button id="prev" type="button">Previous</button>
+      <span id="page" class="num"></span>
+      <button id="next" type="button">Next</button>
+    </div>
+  </div>
+  <div class="episodes" id="episodes"></div>
+  <div class="tooltip" id="tooltip"></div>
+</div>
+
+<script>
+const DATA = /*__DATA__*/null;
+const EPS = DATA.episodes;
+const BY_KEY = new Map(EPS.map(e => [e.key, e]));
+const PAGE_SIZE = 48;
+let filtered = [], page = 0, selected = null;
+
+const $ = id => document.getElementById(id);
+const fmt = (x, d = 1) => (x >= 0 ? "" : "−") + Math.abs(x).toFixed(d);
+const fmtInt = x => x.toLocaleString("en-US");
+const outcome = e => `<span class="outcome"><i class="key ${e.ok ? "ok" : "fail"}"></i>${e.ok ? "Success" : (e.trunc ? "Failure (timeout)" : "Failure")}</span>`;
+const where = e => `Cube ${fmt(e.dist, 0)} mm, ${fmt(Math.abs(e.bearing), 0)}° ${e.bearing >= 0 ? "left" : "right"}${e.inView ? " · in view" : " · out of view"}`;
+
+// ---- Summary & filters ----
+{
+  const ok = EPS.filter(e => e.ok).length;
+  $("summary").innerHTML =
+    `Task <b>${DATA.task}</b> · ${fmtInt(EPS.length)} episodes from ${DATA.runs.length} run${DATA.runs.length > 1 ? "s" : ""} ` +
+    `(${fmtInt(ok)} successes, ${fmtInt(EPS.length - ok)} failures). ` +
+    `<b>V(s₀)</b> is the critic's prediction for the episode's first observation, made while the rollout was collected. ` +
+    `<b>G</b> is the actual discounted return Σ γᵗ·rₜ. Images are the exact grayscale frames the policy received. ` +
+    `Cube position, distance and "in view" (|bearing| &lt; ${DATA.halfFov}°) come from privileged simulator state and are not seen by the policy.`;
+  for (const r of DATA.runs) $("f-run").insertAdjacentHTML("beforeend", `<option value="${r}">${r}</option>`);
+  for (const id of ["f-run", "f-outcome", "f-view", "f-t0", "f-t1", "f-sort"])
+    $(id).addEventListener(id.startsWith("f-t") ? "input" : "change", () => { page = 0; update(); });
+  $("prev").onclick = () => { page--; renderGrid(); };
+  $("next").onclick = () => { page++; renderGrid(); };
+}
+
+function applyFilters() {
+  const run = $("f-run").value, oc = $("f-outcome").value, view = $("f-view").value;
+  const t0 = parseFloat($("f-t0").value), t1 = parseFloat($("f-t1").value);
+  filtered = EPS.filter(e =>
+    (!run || e.run === run) &&
+    (!oc || (oc === "ok") === e.ok) &&
+    (!view || (view === "in") === e.inView) &&
+    (isNaN(t0) || e.t0 >= t0) && (isNaN(t1) || e.t0 <= t1));
+  const [key, dir] = $("f-sort").value.split("-");
+  const val = {
+    err: e => Math.abs(e.V - e.G), bias: e => e.V - e.G, V: e => e.V, t: e => e.t0, dist: e => e.dist,
+  }[key];
+  filtered.sort((a, b) => dir === "desc" ? val(b) - val(a) : val(a) - val(b));
+  const ok = filtered.filter(e => e.ok).length;
+  $("count").textContent = `${fmtInt(filtered.length)} shown · ${fmtInt(ok)} success · ${fmtInt(filtered.length - ok)} failure`;
+}
+
+// ---- Charts ----
+function niceTicks(lo, hi, n = 6) {
+  const span = hi - lo || 1, raw = span / n, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => span / s <= n) || mag * 10;
+  const ticks = [];
+  for (let t = Math.ceil(lo / step) * step; t <= hi + 1e-9; t += step) ticks.push(+t.toFixed(10));
+  return ticks;
+}
+function extent(vals, pad = 0.05) {
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (lo === hi) { lo -= 1; hi += 1; }
+  const p = (hi - lo) * pad; return [lo - p, hi + p];
+}
+
+const charts = {};
+function makeChart(svgId, x, y, xTitle, yTitle, opts = {}) {
+  const W = 620, H = 400, M = { l: 54, r: 14, t: 10, b: 44 };
+  const svg = $(svgId);
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const pts = filtered;
+  const xs = pts.map(x), ys = pts.map(y);
+  let [x0, x1] = extent(xs.length ? xs : [0, 1]), [y0, y1] = extent(ys.length ? ys : [0, 1]);
+  if (opts.square) { x0 = y0 = Math.min(x0, y0); x1 = y1 = Math.max(x1, y1); }
+  if (opts.zeroY) { y0 = Math.min(y0, 0); y1 = Math.max(y1, 0); }
+  const sx = v => M.l + (v - x0) / (x1 - x0) * (W - M.l - M.r);
+  const sy = v => H - M.b - (v - y0) / (y1 - y0) * (H - M.t - M.b);
+  let g = "";
+  for (const t of niceTicks(y0, y1)) g += `<line class="grid-line" x1="${M.l}" x2="${W - M.r}" y1="${sy(t)}" y2="${sy(t)}"/><text class="tick num" x="${M.l - 8}" y="${sy(t) + 4}" text-anchor="end">${opts.yFmt ? opts.yFmt(t) : t}</text>`;
+  for (const t of niceTicks(x0, x1)) g += `<text class="tick num" x="${sx(t)}" y="${H - M.b + 18}" text-anchor="middle">${opts.xFmt ? opts.xFmt(t) : t}</text>`;
+  g += `<line class="axis-line" x1="${M.l}" x2="${W - M.r}" y1="${H - M.b}" y2="${H - M.b}"/>`;
+  g += `<text class="axis-title" x="${(M.l + W - M.r) / 2}" y="${H - 6}" text-anchor="middle">${xTitle}</text>`;
+  g += `<text class="axis-title" transform="translate(14 ${(M.t + H - M.b) / 2}) rotate(-90)" text-anchor="middle">${yTitle}</text>`;
+  if (opts.square) {
+    g += `<line class="ref-line" x1="${sx(x0)}" y1="${sy(x0)}" x2="${sx(x1)}" y2="${sy(x1)}"/>`;
+    g += `<text class="ref-label" x="${sx(x1) - 4}" y="${sy(x1) + 14}" text-anchor="end">V = G (perfect prediction)</text>`;
+  }
+  if (opts.zeroY) {
+    g += `<line class="ref-line" x1="${M.l}" x2="${W - M.r}" y1="${sy(0)}" y2="${sy(0)}"/>`;
+  }
+  // Failures drawn last so the rarer outcome isn't buried
+  const order = [...pts].sort((a, b) => a.ok === b.ok ? 0 : a.ok ? -1 : 1);
+  const screen = [];
+  let marks = "";
+  for (const e of order) {
+    const px = sx(x(e)), py = sy(y(e));
+    screen.push([px, py, e]);
+    marks += e.ok
+      ? `<circle class="pt-ok" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="4"/>`
+      : `<rect class="pt-fail" x="${(px - 4).toFixed(1)}" y="${(py - 4).toFixed(1)}" width="8" height="8"/>`;
+  }
+  svg.innerHTML = g + `<g class="pts">${marks}</g><g class="overlay"></g>`;
+  charts[svgId] = { svg, screen, W, H, x, y, sx, sy };
+  drawOverlay(svgId);
+}
+
+function drawOverlay(svgId, hover = null) {
+  const c = charts[svgId]; if (!c) return;
+  let s = "";
+  const ring = (e, cls) => {
+    const v = c.screen.find(p => p[2] === e);
+    if (v) s += `<circle class="${cls}" cx="${v[0]}" cy="${v[1]}" r="8"/>`;
+  };
+  if (hover) ring(hover, "hover-ring");
+  if (selected) ring(selected, "sel-ring");
+  c.svg.querySelector(".overlay").innerHTML = s;
+}
+
+function nearest(c, evt) {
+  const r = c.svg.getBoundingClientRect();
+  const mx = (evt.clientX - r.left) * c.W / r.width, my = (evt.clientY - r.top) * c.H / r.height;
+  let best = null, bd = 14 ** 2;  // hit radius larger than the mark
+  for (const [px, py, e] of c.screen) {
+    const d = (px - mx) ** 2 + (py - my) ** 2;
+    if (d < bd) { bd = d; best = e; }
+  }
+  return best;
+}
+
+function showTooltip(e, evt) {
+  const t = $("tooltip");
+  if (!e) { t.style.display = "none"; return; }
+  t.innerHTML = `${outcome(e)}<div style="color:var(--text-secondary);margin:2px 0 6px">${e.run} · episode ${e.ep}</div>` +
+    `<div class="row"><span>V(s₀)</span><span class="num">${fmt(e.V, 2)}</span></div>` +
+    `<div class="row"><span>Actual G</span><span class="num">${fmt(e.G, 2)}</span></div>` +
+    `<div class="row"><span>V − G</span><span class="num">${fmt(e.V - e.G, 2)}</span></div>` +
+    `<div class="row"><span>Started at step</span><span class="num">${fmtInt(e.t0)}</span></div>` +
+    `<div style="color:var(--text-secondary);margin-top:6px">${where(e)}</div>`;
+  t.style.display = "block";
+  const x = Math.min(evt.clientX + 14, innerWidth - t.offsetWidth - 8);
+  const y = evt.clientY + 14 + t.offsetHeight > innerHeight ? evt.clientY - t.offsetHeight - 10 : evt.clientY + 14;
+  t.style.left = x + "px"; t.style.top = y + "px";
+}
+
+for (const id of ["c-scatter", "c-time"]) {
+  const svg = $(id);
+  svg.addEventListener("mousemove", evt => {
+    const e = nearest(charts[id], evt);
+    showTooltip(e, evt); drawOverlay(id, e);
+    svg.style.cursor = e ? "pointer" : "crosshair";
+  });
+  svg.addEventListener("mouseleave", () => { showTooltip(null); drawOverlay(id); });
+  svg.addEventListener("click", evt => { const e = nearest(charts[id], evt); if (e) select(e, true); });
+}
+
+function renderCharts() {
+  makeChart("c-scatter", e => e.G, e => e.V, "Actual discounted return G", "Critic prediction V(s₀)", { square: true });
+  makeChart("c-time", e => e.t0, e => e.V - e.G, "Training timestep (episode start)", "V(s₀) − G",
+    { zeroY: true, xFmt: t => t >= 1000 ? `${t / 1000}k` : t });
+}
+
+// ---- Detail ----
+function frameDiv(e, i, scale) {
+  const w = 80 * scale, h = 60 * scale;
+  return `<div class="frame" role="img" aria-label="Frame ${i + 1}" style="width:${w}px;height:${h}px;` +
+    `background-image:url('${e.img}');background-size:${w * 3}px ${h}px;background-position:${-i * w}px 0"></div>`;
+}
+
+function topDown(e) {
+  // Robot frame: forward = up, left = left. Scale so the cube and a 100 mm margin fit.
+  const S = 280, c = S / 2, R = Math.max(e.dist + 100, 300), k = (c - 10) / R;
+  const cx = c - e.lat * k, cy = c - e.fwd * k;
+  const fov = DATA.halfFov * Math.PI / 180, L = c * 1.5;
+  const fl = [c - Math.sin(fov) * L, c - Math.cos(fov) * L], fr = [c + Math.sin(fov) * L, c - Math.cos(fov) * L];
+  const ring = [100, 200, 300, 400, 500].filter(r => r * k < c);
+  return `<svg viewBox="0 0 ${S} ${S}" role="img" aria-label="Top-down view of robot and cube at episode start">
+    <defs><clipPath id="clip"><rect width="${S}" height="${S}" rx="8"/></clipPath></defs>
+    <g clip-path="url(#clip)">
+      <rect width="${S}" height="${S}" fill="var(--page)"/>
+      ${ring.map(r => `<circle cx="${c}" cy="${c}" r="${r * k}" fill="none" stroke="var(--grid)"/>` +
+        `<text class="tick" x="${c + 3}" y="${c + r * k - 3}">${r} mm</text>`).join("")}
+      <polygon points="${c},${c} ${fl} ${fr}" fill="var(--fov)"/>
+      <line x1="${c}" y1="${c}" x2="${cx}" y2="${cy}" stroke="var(--muted)" stroke-dasharray="4 3"/>
+      <polygon class="map-robot" points="${c},${c - 12} ${c - 8},${c + 8} ${c + 8},${c + 8}"/>
+      <rect class="${e.ok ? "map-cube-ok" : "map-cube-fail"}" x="${cx - 7}" y="${cy - 7}" width="14" height="14" rx="2"
+        stroke="var(--surface-1)" stroke-width="2"/>
+    </g></svg>
+    <p class="sub" style="font-size:12px;margin-top:6px">Top-down at start, robot facing up. Shaded wedge = camera view (±${DATA.halfFov}°).</p>`;
+}
+
+function select(e, scroll) {
+  selected = e;
+  history.replaceState(null, "", "#" + e.key);
+  const s = DATA.stateFields, k = DATA.rawKeys;
+  $("detail").className = "card open";
+  $("detail").innerHTML = `
+    <div class="detail-head">
+      <div><h2>${e.run} · episode ${e.ep}</h2>
+        <div style="margin-top:4px">${outcome(e)} <span class="sub">· env ${e.env} · ${e.len} steps · started at timestep ${fmtInt(e.t0)}</span></div></div>
+      <button type="button" id="close">Close</button>
+    </div>
+    <div class="detail-body">
+      <div>
+        <div class="frames">${[0, 1, 2].map(i => `<div class="frame-wrap">${frameDiv(e, i, 3)}<span>Frame ${i + 1}${i === 2 ? " (newest)" : i === 0 ? " (oldest)" : ""}</span></div>`).join("")}</div>
+        <p class="sub" style="font-size:12px;margin-top:6px">The stacked vision observation at s₀, as fed to the policy (3 × 60 × 80, uint8). At reset all three frames show the same view with independent sensor noise.</p>
+        <div class="stats">
+          <div class="stat"><div class="label">Critic V(s₀)</div><div class="value num">${fmt(e.V, 2)}</div></div>
+          <div class="stat"><div class="label">Actual discounted G</div><div class="value num">${fmt(e.G, 2)}</div></div>
+          <div class="stat"><div class="label">V − G</div><div class="value num">${fmt(e.V - e.G, 2)}</div></div>
+          <div class="stat"><div class="label">Undiscounted return</div><div class="value num">${fmt(e.R, 2)}</div></div>
+          <div class="stat"><div class="label">Cube distance, start → end</div><div class="value num">${fmt(e.dist, 0)} → ${fmt(e.finalDist, 0)} mm</div></div>
+        </div>
+        <div class="tables">
+          <table><caption class="sub" style="text-align:left;font-size:12px;padding-bottom:4px">Policy state input at s₀ (normalized)</caption>
+            <tr><th>Field</th><th class="r">Value</th></tr>
+            ${s.map((f, i) => `<tr><td>${f}</td><td class="r num">${e.state[i].toFixed(4)}</td></tr>`).join("")}</table>
+          <table><caption class="sub" style="text-align:left;font-size:12px;padding-bottom:4px">Physical state (cube_* are privileged)</caption>
+            <tr><th>Field</th><th class="r">Start</th><th class="r">End</th></tr>
+            ${k.map((f, i) => `<tr><td>${f}</td><td class="r num">${e.raw0[i].toFixed(2)}</td><td class="r num">${e.raw1[i].toFixed(2)}</td></tr>`).join("")}</table>
+        </div>
+      </div>
+      <div class="map">${topDown(e)}</div>
+    </div>`;
+  $("close").onclick = () => { selected = null; history.replaceState(null, "", location.pathname); $("detail").className = "card"; refreshSelection(); };
+  refreshSelection();
+  if (scroll) $("detail").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function refreshSelection() {
+  drawOverlay("c-scatter"); drawOverlay("c-time");
+  document.querySelectorAll(".ep").forEach(el => el.classList.toggle("selected", selected && el.dataset.key === selected.key));
+}
+
+// ---- AUROC ----
+// P(random success has higher V than random failure), ties count half (Mann-Whitney U)
+function auroc(eps) {
+  const p = aurocParts(eps);
+  return p.pairs ? p.u / p.pairs : null;
+}
+function aurocParts(eps) {
+  const nS = eps.filter(e => e.ok).length, nF = eps.length - nS;
+  if (!nS || !nF) return { u: 0, pairs: 0 };
+  const sorted = [...eps].sort((a, b) => a.V - b.V);
+  let rankSum = 0;
+  for (let i = 0; i < sorted.length;) {
+    let j = i;
+    while (j < sorted.length && sorted[j].V === sorted[i].V) j++;
+    const rank = (i + j + 1) / 2;  // average 1-based rank of the tie group
+    for (let k = i; k < j; k++) if (sorted[k].ok) rankSum += rank;
+    i = j;
+  }
+  return { u: rankSum - nS * (nS + 1) / 2, pairs: nS * nF };
+}
+
+const AUROC_SERIES = [
+  { key: "all", name: "All episodes", color: "var(--line-all)", test: () => true },
+  { key: "in", name: "Cube in view", color: "var(--series-3)", test: e => e.inView },
+  { key: "out", name: "Cube out of view", color: "var(--series-7)", test: e => !e.inView },
+];
+const MIN_PER_CLASS = 5;  // AUROC from fewer failures (or successes) than this is too noisy to plot
+
+function aurocBase() {
+  const run = $("f-run").value;
+  const t0 = parseFloat($("f-t0").value), t1 = parseFloat($("f-t1").value);
+  return EPS.filter(e => (!run || e.run === run) && (isNaN(t0) || e.t0 >= t0) && (isNaN(t1) || e.t0 <= t1));
+}
+
+function renderAuroc() {
+  const base = aurocBase();
+
+  // Bin by episode start timestep
+  const svg = $("c-auroc");
+  const W = 900, H = 340, M = { l: 44, r: 130, t: 12, b: 40 };
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  if (!base.length) { svg.innerHTML = ""; return; }
+  const tMin = Math.min(...base.map(e => e.t0)), tMax = Math.max(...base.map(e => e.t0));
+  const span = Math.max(tMax - tMin, 1);
+  const width = [10e3, 25e3, 50e3, 100e3, 200e3].find(w => span / w <= 16) || 400e3;
+  const start = Math.floor(tMin / width) * width;
+  const bins = [];
+  for (let b = start; b <= tMax; b += width) {
+    const eps = base.filter(e => e.t0 >= b && e.t0 < b + width);
+    const vals = {};
+    for (const sr of AUROC_SERIES) {
+      const sub = eps.filter(sr.test), nS = sub.filter(e => e.ok).length, nF = sub.length - nS;
+      vals[sr.key] = { a: nS >= MIN_PER_CLASS && nF >= MIN_PER_CLASS ? auroc(sub) : null, nS, nF };
+    }
+    bins.push({ x: b + width / 2, lo: b, hi: b + width, vals });
+  }
+  // Tiles: compare each success only with failures from the same window, so the critic's values
+  // rising over training can't inflate the score (pooling early failures with late successes does)
+  $("auroc-tiles").innerHTML = AUROC_SERIES.map(sr => {
+    let u = 0, pairs = 0;
+    for (const b of bins) {
+      const p = aurocParts(base.filter(e => e.t0 >= b.lo && e.t0 < b.hi && sr.test(e)));
+      u += p.u; pairs += p.pairs;
+    }
+    const eps = base.filter(sr.test), nS = eps.filter(e => e.ok).length;
+    return `<div class="stat"><div><div class="label"><i class="swatch" style="background:${sr.color}"></i>${sr.name}</div>
+      <div class="n num">${fmtInt(nS)} successes · ${fmtInt(eps.length - nS)} failures</div></div>
+      <div class="value num">${pairs ? (u / pairs).toFixed(2) : "—"}</div></div>`;
+  }).join("") + `<p class="note" style="margin:2px 0 0">Within-window AUROC: each success is compared only with failures
+    from the same training window, so the critic's values rising over training don't inflate the score.</p>`;
+
+  $("auroc-note").textContent = `Episodes grouped into ${width / 1000}k-timestep windows by start time. ` +
+    `A window is left blank for a series with fewer than ${MIN_PER_CLASS} successes or failures.`;
+
+  const all = bins.flatMap(b => AUROC_SERIES.map(sr => b.vals[sr.key].a)).filter(v => v !== null);
+  const y0 = Math.min(0.3, ...all), y1 = 1;
+  const x0 = start, x1 = start + bins.length * width;
+  const sx = v => M.l + (v - x0) / (x1 - x0) * (W - M.l - M.r);
+  const sy = v => H - M.b - (v - y0) / (y1 - y0) * (H - M.t - M.b);
+  let g = "";
+  for (const t of niceTicks(y0, y1, 5)) g += `<line class="grid-line" x1="${M.l}" x2="${W - M.r}" y1="${sy(t)}" y2="${sy(t)}"/><text class="tick num" x="${M.l - 8}" y="${sy(t) + 4}" text-anchor="end">${t.toFixed(1)}</text>`;
+  for (const t of niceTicks(x0, x1, 6)) g += `<text class="tick num" x="${sx(t)}" y="${H - M.b + 18}" text-anchor="middle">${t >= 1000 ? t / 1000 + "k" : t}</text>`;
+  g += `<line class="axis-line" x1="${M.l}" x2="${W - M.r}" y1="${H - M.b}" y2="${H - M.b}"/>`;
+  g += `<text class="axis-title" x="${(M.l + W - M.r) / 2}" y="${H - 4}" text-anchor="middle">Training timestep (episode start)</text>`;
+  g += `<line class="ref-line" x1="${M.l}" x2="${W - M.r}" y1="${sy(0.5)}" y2="${sy(0.5)}"/>`;
+  g += `<text class="chance" x="${W - M.r - 4}" y="${sy(0.5) + 15}" text-anchor="end">0.5 = chance</text>`;
+
+  const ends = [];
+  for (const sr of AUROC_SERIES) {
+    // Break the line across blank windows
+    let path = "", pen = false, last = null;
+    for (const b of bins) {
+      const a = b.vals[sr.key].a;
+      if (a === null) { pen = false; continue; }
+      path += `${pen ? "L" : "M"}${sx(b.x).toFixed(1)},${sy(a).toFixed(1)}`;
+      pen = true; last = [sx(b.x), sy(a)];
+    }
+    g += `<path d="${path}" fill="none" stroke="${sr.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    for (const b of bins) {
+      const a = b.vals[sr.key].a;
+      if (a !== null) g += `<circle cx="${sx(b.x)}" cy="${sy(a)}" r="4" fill="${sr.color}" stroke="var(--surface-1)" stroke-width="2"/>`;
+    }
+    if (last) ends.push({ y: last[1], name: sr.name });
+  }
+  // Direct labels at line ends, nudged apart
+  ends.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 15);
+  for (const e of ends) g += `<text class="end-label" x="${W - M.r + 10}" y="${e.y + 4}">${e.name}</text>`;
+  g += `<line class="crosshair" id="auroc-x" y1="${M.t}" y2="${H - M.b}" style="display:none"/>`;
+  svg.innerHTML = g;
+
+  svg.onmousemove = evt => {
+    const r = svg.getBoundingClientRect(), mx = (evt.clientX - r.left) * W / r.width;
+    const b = bins.reduce((best, b) => Math.abs(sx(b.x) - mx) < Math.abs(sx(best.x) - mx) ? b : best, bins[0]);
+    const line = $("auroc-x");
+    line.setAttribute("x1", sx(b.x)); line.setAttribute("x2", sx(b.x)); line.style.display = "";
+    const t = $("tooltip");
+    t.innerHTML = `<div style="font-weight:600;margin-bottom:6px">Timesteps ${fmtInt(b.lo)}–${fmtInt(b.hi)}</div>` +
+      AUROC_SERIES.map(sr => { const v = b.vals[sr.key];
+        return `<div class="row"><span><i class="swatch" style="background:${sr.color}"></i>${sr.name}</span>` +
+          `<span class="num">${v.a === null ? "—" : v.a.toFixed(2)}</span></div>` +
+          `<div style="color:var(--text-secondary);font-size:11px;margin:0 0 4px 20px">${v.nS} successes · ${v.nF} failures</div>`; }).join("");
+    t.style.display = "block";
+    t.style.left = Math.min(evt.clientX + 14, innerWidth - t.offsetWidth - 8) + "px";
+    t.style.top = (evt.clientY + 14 + t.offsetHeight > innerHeight ? evt.clientY - t.offsetHeight - 10 : evt.clientY + 14) + "px";
+  };
+  svg.onmouseleave = () => { $("auroc-x").style.display = "none"; $("tooltip").style.display = "none"; };
+}
+
+// ---- Episode grid ----
+function renderGrid() {
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  page = Math.min(Math.max(page, 0), pages - 1);
+  $("page").textContent = `Page ${page + 1} of ${pages}`;
+  $("prev").disabled = page === 0; $("next").disabled = page >= pages - 1;
+  $("grid-title").textContent = `Episodes · sorted by ${$("f-sort").selectedOptions[0].text}`;
+  $("episodes").innerHTML = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(e => `
+    <button type="button" class="ep${selected === e ? " selected" : ""}" data-key="${e.key}">
+      <div class="frame" style="background-image:url('${e.img}');background-size:300% 100%;background-position:100% 0"></div>
+      <div class="meta">${outcome(e)}<span class="sub num" style="font-size:12px">step ${fmtInt(e.t0)}</span></div>
+      <div class="vals num">
+        <div><span>V(s₀)</span><span>${fmt(e.V, 1)}</span></div>
+        <div><span>Actual G</span><span>${fmt(e.G, 1)}</span></div>
+        <div><span>V − G</span><span>${fmt(e.V - e.G, 1)}</span></div>
+      </div>
+      <div class="where">${where(e)}</div>
+    </button>`).join("");
+  document.querySelectorAll(".ep").forEach(el => el.onclick = () => select(BY_KEY.get(el.dataset.key), true));
+}
+
+function update() {
+  applyFilters(); renderCharts(); renderAuroc(); renderGrid();
+}
+update();
+if (BY_KEY.has(location.hash.slice(1))) select(BY_KEY.get(location.hash.slice(1)), true);
+</script>
+</div>
+</body>
+</html>

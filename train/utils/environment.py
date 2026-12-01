@@ -39,6 +39,7 @@ class CozmoEnv(gym.Env):
 
         obs = self._get_obs()
         self.task.reset(self.sim)
+        self.initial_raw_state = self.sim.get_raw_state()
 
         return obs, {}
 
@@ -51,6 +52,11 @@ class CozmoEnv(gym.Env):
         terminated = self.task.do_terminate(self.sim)
         truncated = self.sim.step_count >= 500
         info = {"is_success": terminated}
+
+        # Physical + privileged state at episode endpoints, for offline analysis
+        if terminated or truncated:
+            info["initial_raw_state"] = self.initial_raw_state
+            info["raw_state"] = self.sim.get_raw_state()
 
         return obs, reward, terminated, truncated, info
 

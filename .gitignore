@@ -1,5 +1,6 @@
 /models/checkpoints
 /models/videos
+/models/logs
 /experiments/failure_samples/
 
 # Byte-compiled / optimized / DLL files

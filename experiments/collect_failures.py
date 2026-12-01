@@ -17,12 +17,8 @@ from sim.simulation import CozmoSim
 from experiments.failure_plots import state_comparison_report
 from config import TASK, POLICY_TYPE
 from train.utils.environment import CozmoEnv
-from utils import HZ
+from utils import HZ, STATE_FIELDS
 
-
-STATE_FIELDS = ["pose_x_mm", "pose_y_mm", "pose_sin", "pose_cos",
-                "lwheel_rad_s", "rwheel_rad_s", "lift_rad", "head_rad",
-                "cube_accel_x_g", "cube_accel_y_g", "cube_accel_z_g"]
 
 METRIC_FIELDS = ["initial_value", "cumulative_reward", "discounted_return"]
 

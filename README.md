@@ -201,6 +201,13 @@ Trains a policy via [`SB3 PPO`](https://stable-baselines3.readthedocs.io/en/mast
 
 - Every `VIDEO_EVERY` episodes, an environment is recorded to `models/videos/<task_name>/`.
 
+- Critic metrics are logged per rollout, split by success/failure: `critic/norm_abs_error_*` (mean |V(s₀) − G| divided by the std of returns in that rollout) and `critic/bias_*` (mean V(s₀) − G, positive = over-optimistic), where G is the true discounted return.
+
+- Training curves and per-episode critic logs save to `models/logs/<task_name>/<timestamp>/`. View the curves with TensorBoard at http://localhost:6006:
+  ```bash
+  .venv\Scripts\tensorboard.exe --logdir models/logs
+  ```
+
 Hyperparameters for PPO can be tuned in `config.py`. Target KL is optional and can be set to `None`, but is recommended to avoid overly destructive gradient updates.
 
 ## Running a Trained Policy

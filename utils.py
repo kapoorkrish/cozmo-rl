@@ -27,6 +27,10 @@ STATE_MAX = np.array(
      15.22, 15.22, 0.79, 0.78,
      4.1, 4.1, 4.1]
 )
+STATE_FIELDS = ["pose_x_mm", "pose_y_mm", "pose_sin", "pose_cos",
+                "lwheel_rad_s", "rwheel_rad_s", "lift_rad", "head_rad",
+                "cube_accel_x_g", "cube_accel_y_g", "cube_accel_z_g"]
+
 # Camera stream resolution and downsampling dim (stack x height x width)
 SENSOR_DIM = (240, 320)
 VISION_DOWNSAMPLE = 4
@@ -40,6 +44,7 @@ SPAWN_GAP = 0.09
 PPO_DIR = "./models/ppo"
 BC_DIR = "./models/bc"
 CHECKPOINT_DIR = "./models/checkpoints"
+LOG_DIR = "./models/logs"
 
 
 def normalize_state(state: np.ndarray) -> np.ndarray:
