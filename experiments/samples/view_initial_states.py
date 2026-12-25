@@ -1,6 +1,6 @@
 """Build an HTML viewer of every logged training episode's initial state and critic value.
 
-python -m experiments.view_initial_states [--log-dir models/logs/<task>]
+python -m experiments.samples.view_initial_states [--log-dir models/logs/<task>]
 
 Reads every run's episodes/*.npz under the task's log folder and writes
 <log-dir>/viewer/index.html (open it in a browser). Rerun to pick up new episodes.

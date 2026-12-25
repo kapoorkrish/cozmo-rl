@@ -149,7 +149,7 @@ def state_comparison_report(output, episodes):
         parts.append('<p>Omitted for insufficient variation/data: ' + html.escape('; '.join(skipped)) + '.</p>')
     if len(complete) < len(episodes):
         parts.append('<p>Some older episodes have no saved states. Run '
-                     '<code>python -m experiments.collect_failures --update-plots</code> '
+                     '<code>python -m experiments.samples.collect_failures --update-plots</code> '
                      'to replay missing episodes and fill this coverage.</p>')
     parts.append('<p>Fixed head/lift and redundant sine/cosine comparisons are excluded.</p></section>')
     return ''.join(parts)

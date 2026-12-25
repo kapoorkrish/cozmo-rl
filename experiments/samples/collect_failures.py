@@ -1,4 +1,4 @@
-"""Collect failures for the policy selected in config.py: python -m experiments.collect_failures."""
+"""Collect failures for the policy selected in config.py: python -m experiments.samples.collect_failures."""
 
 import argparse
 import csv
@@ -14,7 +14,7 @@ from stable_baselines3 import PPO
 import torch
 
 from sim.simulation import CozmoSim
-from experiments.failure_plots import state_comparison_report
+from experiments.samples.failure_plots import state_comparison_report
 from config import TASK, POLICY_TYPE
 from train.utils.environment import CozmoEnv
 from utils import HZ, STATE_FIELDS

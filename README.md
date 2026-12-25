@@ -223,7 +223,7 @@ Collect failure samples for the policy selected by `TASK` and `POLICY_TYPE` in
 `config.py` (for example, `TASK = TouchCube()` and `POLICY_TYPE = "ppo"`):
 
 ```bash
-python -m experiments.collect_failures
+python -m experiments.samples.collect_failures
 ```
 
 Defaults to 50 failures, seed 0, and a maximum of 1000 episodes. Optional arguments:
@@ -258,7 +258,7 @@ in `episodes.json` and build the plots when collection finishes. To rebuild plot
 or add states to older collections:
 
 ```bash
-python -m experiments.collect_failures --update-plots
+python -m experiments.samples.collect_failures --update-plots
 ```
 
 Saved failure states are reused. Missing episode states are recovered by replaying
@@ -278,7 +278,7 @@ appear in each sample JSON, `samples.csv`, `episodes.json`, and `index.html`.
 To add or recompute metrics for an existing collection:
 
 ```bash
-python -m experiments.collect_failures --update-metrics
+python -m experiments.samples.collect_failures --update-metrics
 ```
 
 This reads the saved failure endpoint observations and reward arrays in each NPZ
@@ -286,7 +286,7 @@ and regenerates the reports. It checks that the configured model's SHA-256 match
 the collection before updating anything; images and trajectory arrays are kept.
 Legacy success entries without saved observations retain their original fields.
 To record all three metrics uniformly for successes and failures, collect a fresh
-set with `python -m experiments.collect_failures`. New collections record the metrics for
+set with `python -m experiments.samples.collect_failures`. New collections record the metrics for
 every episode directly.
 
 The critic estimates discounted future reward; compare it with
@@ -309,6 +309,20 @@ python -m hardware.run_policy
 ```
 
 Connects to Cozmo via its Wi-Fi and streams robot, cube, and camera data to create observation vector via `CozmoObserver`. After pressing Enter, the policy in `models/<POLICY_TYPE>/<task_name>.zip` runs and writes the action vector to the Cozmo hardware live. Ctrl+C stops motors and disconnects cleanly.
+
+## Experiments
+
+### Sample viewer
+
+Run `python -m experiments.samples.view_initial_states` to build the viewer from
+logged episodes. Open `models/logs/<task>/viewer/index.html` to inspect them.
+
+### Approximate Pick-to-Learn teacher
+
+Select the task in `config.py` and set the teacher hyperparameters in
+`experiments/teacher/config.py`. Run `python -m experiments.teacher.train_discriminator`
+to train against the saved PPO model. The dataset, TensorBoard logs and best
+teacher weights are stored under `models/logs/<task>/teacher/`.
 
 ## Debugging Scripts
 ### hardware/test
@@ -335,5 +349,5 @@ Connects to Cozmo via its Wi-Fi and streams robot, cube, and camera data to crea
 
 - The URDFs in [nilseuropa/anki_description](https://github.com/nilseuropa/anki_description) were converted and used as a reference for building the MuJoCo XMLs in `sim/models/`.
 
-An interrupted collection can be continued with `python -m experiments.collect_failures --resume`
+An interrupted collection can be continued with `python -m experiments.samples.collect_failures --resume`
 using the original model, seed, and sample target.

@@ -1,7 +1,7 @@
 """Recompute critic metrics for a finished training run from its episodes.csv, and add them
 to that run's TensorBoard logs and progress.csv. Safe to rerun.
 
-python -m experiments.backfill_critic_metrics models/logs/<task>/<timestamp>
+python -m experiments.samples.backfill_critic_metrics models/logs/<task>/<timestamp>
 """
 
 import argparse
